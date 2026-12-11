@@ -1,0 +1,166 @@
+name: EduBridge assessment
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUNBUFFERED: '1'
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    outputs:
+      moodle: ${{ steps.configuration.outputs.moodle }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m pip check
+      - run: ruff check . && black --check . && mypy .
+      - id: configuration
+        env:
+          MOODLE_URL: ${{ vars.MOODLE_URL }}
+          MOODLE_ADMIN_PASSWORD: ${{ secrets.MOODLE_ADMIN_PASSWORD }}
+          MOODLE_TEACHER_PASSWORD: ${{ secrets.MOODLE_TEACHER_PASSWORD }}
+          MOODLE_STUDENT_PASSWORD: ${{ secrets.MOODLE_STUDENT_PASSWORD }}
+        run: |
+          if [[ -n "$MOODLE_URL" ]] && [[ -n "$MOODLE_ADMIN_PASSWORD" && -n "$MOODLE_TEACHER_PASSWORD" && -n "$MOODLE_STUDENT_PASSWORD" ]]; then
+            echo 'moodle=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'moodle=false' >> "$GITHUB_OUTPUT"
+            echo 'Live Moodle requires repository configuration' >> "$GITHUB_STEP_SUMMARY"
+          fi
+  newman:
+    needs: quality
+    if: needs.quality.outputs.moodle == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r requirements.txt
+      - run: npm install --no-save --no-package-lock newman@6.2.1
+      - env:
+          MOODLE_URL: ${{ vars.MOODLE_URL }}
+          MOODLE_ADMIN_TOKEN: ${{ secrets.MOODLE_ADMIN_TOKEN }}
+          MOODLE_ADMIN_PASSWORD: ${{ secrets.MOODLE_ADMIN_PASSWORD }}
+          MOODLE_ADMIN_USERNAME: ${{ vars.MOODLE_ADMIN_USERNAME || 'admin' }}
+          MOODLE_CATEGORY_ID: ${{ vars.MOODLE_CATEGORY_ID || '1' }}
+          MOODLE_ADMIN_SERVICE: ${{ vars.MOODLE_ADMIN_SERVICE || 'edubridge_qa' }}
+        run: python -m utils.newman
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: newman
+          path: reports/newman.xml
+          if-no-files-found: ignore
+  ai:
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python -m pytest tests/ai tests/api/test_client_contract.py --html=reports/index.html --self-contained-html --alluredir=reports/allure --junitxml=reports/junit.xml
+      - run: python -m utils.ai_report reports
+      - if: github.event_name == 'schedule'
+        env:
+          AI_MODE: live
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          EDU_REPORT_DIR: reports/live
+        run: |
+          if [[ -z "$AI_API_KEY" ]]; then
+            echo 'Live AI requires AI_API_KEY' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          python -m pytest tests/ai --html=reports/live/index.html --self-contained-html --alluredir=reports/live/allure --junitxml=reports/live/junit.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: assistant
+          path: reports/
+  moodle:
+    needs: [quality, newman]
+    if: needs.quality.outputs.moodle == 'true'
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright/python:v1.62.0-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+        shard: [1, 2, 3]
+    env:
+      MOODLE_URL: ${{ vars.MOODLE_URL }}
+      MOODLE_ADMIN_TOKEN: ${{ secrets.MOODLE_ADMIN_TOKEN }}
+      MOODLE_ADMIN_PASSWORD: ${{ secrets.MOODLE_ADMIN_PASSWORD }}
+      MOODLE_STUDENT_PASSWORD: ${{ secrets.MOODLE_STUDENT_PASSWORD }}
+      MOODLE_TEACHER_PASSWORD: ${{ secrets.MOODLE_TEACHER_PASSWORD }}
+      MOODLE_CATEGORY_ID: ${{ vars.MOODLE_CATEGORY_ID || '1' }}
+      MOODLE_ADMIN_SERVICE: ${{ vars.MOODLE_ADMIN_SERVICE || 'edubridge_qa' }}
+      MOODLE_ADMIN_USERNAME: ${{ vars.MOODLE_ADMIN_USERNAME || 'admin' }}
+      MOODLE_STUDENT_USERNAME: ${{ vars.MOODLE_STUDENT_USERNAME || 'student' }}
+      MOODLE_TEACHER_USERNAME: ${{ vars.MOODLE_TEACHER_USERNAME || 'teacher' }}
+      MOODLE_ADMIN_DISPLAY_NAME: ${{ vars.MOODLE_ADMIN_DISPLAY_NAME || 'Admin User' }}
+      MOODLE_TEACHER_DISPLAY_NAME: ${{ vars.MOODLE_TEACHER_DISPLAY_NAME || 'Terri Teacher' }}
+      MOODLE_STUDENT_DISPLAY_NAME: ${{ vars.MOODLE_STUDENT_DISPLAY_NAME || 'Sam Student' }}
+      MOODLE_TEACHER_ROLE_ID: ${{ vars.MOODLE_TEACHER_ROLE_ID || '3' }}
+      MOODLE_STUDENT_ROLE_ID: ${{ vars.MOODLE_STUDENT_ROLE_ID || '5' }}
+      EDU_WORKERS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r requirements.txt
+      - run: python -m playwright install ${{ matrix.browser }}
+      - run: npm install --no-save --no-package-lock axe-core@4.10.3
+      - if: matrix.browser == 'chromium' && matrix.shard == 1
+        run: python -m pytest tests/api --html=reports/api/index.html --self-contained-html --alluredir=reports/api/allure --junitxml=reports/api/junit.xml
+      - if: success() || failure()
+        run: >-
+          python -m utils.shard --index ${{ matrix.shard }} --total 3 tests/ui
+          --browser ${{ matrix.browser }} -n "$EDU_WORKERS" --reruns 2 --only-rerun 'TimeoutError'
+          --tracing retain-on-failure --screenshot only-on-failure --video retain-on-failure
+          --output reports/ui/evidence --html=reports/ui/index.html --self-contained-html
+          --alluredir=reports/ui/allure --junitxml=reports/ui/junit.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moodle-${{ matrix.browser }}-${{ matrix.shard }}
+          path: |
+            reports/
+            !reports/ui/evidence/**
+      - uses: actions/upload-artifact@v4
+        if: always() && (github.event.repository.private || vars.UPLOAD_MOODLE_EVIDENCE == 'true')
+        with:
+          name: browser-evidence-${{ matrix.browser }}-${{ matrix.shard }}
+          path: reports/ui/evidence/
+          if-no-files-found: ignore
+  merge:
+    needs: [moodle, ai, newman]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: merged
+      - run: python -m utils.reports merged
+      - uses: actions/upload-artifact@v4
+        with:
+          name: merged-html
+          path: merged/

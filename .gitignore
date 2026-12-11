@@ -1,0 +1,10 @@
+.env
+.venv/
+.idea/
+__pycache__/
+.*_cache/
+.auth/
+test-results/
+reports/*
+!reports/.gitkeep
+node_modules/

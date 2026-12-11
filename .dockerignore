@@ -1,0 +1,6 @@
+**
+!docker/
+!docker/Dockerfile
+!docker/start.sh
+!tools/
+!tools/provision.php

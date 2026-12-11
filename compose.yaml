@@ -1,0 +1,46 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: moodle
+      POSTGRES_USER: moodle
+      POSTGRES_PASSWORD: ${MOODLE_DB_PASSWORD:?Set MOODLE_DB_PASSWORD in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U moodle -d moodle"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - db:/var/lib/postgresql/data
+  moodle:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:80"
+    environment:
+      MOODLE_URL: ${MOODLE_URL:?Set MOODLE_URL in .env}
+      MOODLE_DB_PASSWORD: ${MOODLE_DB_PASSWORD:?Set MOODLE_DB_PASSWORD in .env}
+      MOODLE_ADMIN_USERNAME: ${MOODLE_ADMIN_USERNAME:-admin}
+      MOODLE_ADMIN_PASSWORD: ${MOODLE_ADMIN_PASSWORD:?Set the admin password in .env}
+      MOODLE_ADMIN_SERVICE: ${MOODLE_ADMIN_SERVICE:-edubridge_qa}
+      MOODLE_TEACHER_USERNAME: ${MOODLE_TEACHER_USERNAME:-teacher}
+      MOODLE_TEACHER_PASSWORD: ${MOODLE_TEACHER_PASSWORD:?Set the teacher password in .env}
+      MOODLE_STUDENT_USERNAME: ${MOODLE_STUDENT_USERNAME:-student}
+      MOODLE_STUDENT_PASSWORD: ${MOODLE_STUDENT_PASSWORD:?Set the student password in .env}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/login/index.php"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    volumes:
+      - data:/var/moodledata
+      - config:/var/moodleconfig
+volumes:
+  db:
+  data:
+  config:

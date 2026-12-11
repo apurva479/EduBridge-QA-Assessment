@@ -1,0 +1,15 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --tb=short"
+markers = [
+  "ui: Moodle browser tests", "api: Moodle API tests", "ai: study assistant",
+  "smoke: critical path", "regression: extended coverage", "negative: rejection paths",
+  "a11y: accessibility", "local: tests independent of Moodle"
+]
+[tool.ruff]
+target-version = "py312"
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+[tool.mypy]
+python_version = "3.12"
+strict = true

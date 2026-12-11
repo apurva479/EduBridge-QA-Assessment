@@ -1,0 +1,357 @@
+{
+  "info": {
+    "name": "EduBridge Moodle REST",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 Acquire admin token",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/login/token.php",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "username",
+              "value": "{{adminUsername}}",
+              "type": "text"
+            },
+            {
+              "key": "password",
+              "value": "{{adminPassword}}",
+              "type": "text"
+            },
+            {
+              "key": "service",
+              "value": "{{adminService}}",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "pm.collectionVariables.unset('courseId');",
+              "pm.collectionVariables.set('courseName', 'edu-newman-' + pm.variables.replaceIn('{{$guid}}'));",
+              "const token = pm.environment.get('adminToken');",
+              "if (token) { pm.collectionVariables.set('runToken', token); pm.execution.skipRequest(); }"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Moodle success', () => pm.expect(body && (body.exception || body.errorcode || body.error)).to.not.be.ok);",
+              "if (body.token) pm.collectionVariables.set('runToken', body.token);",
+              "else pm.execution.setNextRequest(null);",
+              "pm.test('Token received', () => pm.expect(body.token).to.be.a('string').and.not.empty);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Site information",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/webservice/rest/server.php",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "wstoken",
+              "value": "{{runToken}}",
+              "type": "text"
+            },
+            {
+              "key": "moodlewsrestformat",
+              "value": "json",
+              "type": "text"
+            },
+            {
+              "key": "wsfunction",
+              "value": "core_webservice_get_site_info",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Moodle success', () => pm.expect(body && (body.exception || body.errorcode || body.error)).to.not.be.ok);",
+              "if (body.username !== pm.environment.get('adminUsername') || !body.functions?.some(f => f.name === 'core_course_create_courses')) pm.execution.setNextRequest(null);",
+              "pm.test('Expected account and course function', () => { pm.expect(body.username).to.eql(pm.environment.get('adminUsername')); pm.expect(body.functions.map(f => f.name)).to.include('core_course_create_courses'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Create course",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/webservice/rest/server.php",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "wstoken",
+              "value": "{{runToken}}",
+              "type": "text"
+            },
+            {
+              "key": "moodlewsrestformat",
+              "value": "json",
+              "type": "text"
+            },
+            {
+              "key": "wsfunction",
+              "value": "core_course_create_courses",
+              "type": "text"
+            },
+            {
+              "key": "courses[0][fullname]",
+              "value": "{{courseName}}",
+              "type": "text"
+            },
+            {
+              "key": "courses[0][shortname]",
+              "value": "{{courseName}}",
+              "type": "text"
+            },
+            {
+              "key": "courses[0][categoryid]",
+              "value": "{{categoryId}}",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Moodle success', () => pm.expect(body && (body.exception || body.errorcode || body.error)).to.not.be.ok);",
+              "const id = Array.isArray(body) && body[0] && body[0].id;",
+              "if (id) pm.collectionVariables.set('courseId', id); else pm.execution.setNextRequest(null);",
+              "pm.test('Created ID', () => pm.expect(id).to.be.a('number'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Retrieve course",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/webservice/rest/server.php",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "wstoken",
+              "value": "{{runToken}}",
+              "type": "text"
+            },
+            {
+              "key": "moodlewsrestformat",
+              "value": "json",
+              "type": "text"
+            },
+            {
+              "key": "wsfunction",
+              "value": "core_course_get_courses_by_field",
+              "type": "text"
+            },
+            {
+              "key": "field",
+              "value": "id",
+              "type": "text"
+            },
+            {
+              "key": "value",
+              "value": "{{courseId}}",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Moodle success', () => pm.expect(body && (body.exception || body.errorcode || body.error)).to.not.be.ok);",
+              "pm.test('Matching fixture', () => pm.expect(body.courses[0].shortname).to.eql(pm.collectionVariables.get('courseName')));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Read contents",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/webservice/rest/server.php",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "wstoken",
+              "value": "{{runToken}}",
+              "type": "text"
+            },
+            {
+              "key": "moodlewsrestformat",
+              "value": "json",
+              "type": "text"
+            },
+            {
+              "key": "wsfunction",
+              "value": "core_course_get_contents",
+              "type": "text"
+            },
+            {
+              "key": "courseid",
+              "value": "{{courseId}}",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Moodle success', () => pm.expect(body && (body.exception || body.errorcode || body.error)).to.not.be.ok);",
+              "pm.test('Sections returned', () => pm.expect(body).to.be.an('array').that.is.not.empty);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Delete course",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/webservice/rest/server.php",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "wstoken",
+              "value": "{{runToken}}",
+              "type": "text"
+            },
+            {
+              "key": "moodlewsrestformat",
+              "value": "json",
+              "type": "text"
+            },
+            {
+              "key": "wsfunction",
+              "value": "core_course_delete_courses",
+              "type": "text"
+            },
+            {
+              "key": "courseids[0]",
+              "value": "{{courseId}}",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Moodle success', () => pm.expect(body && (body.exception || body.errorcode || body.error)).to.not.be.ok);",
+              "pm.test('Cleanup accepted', () => { if (body !== null) pm.expect(body.warnings).to.eql([]); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Verify cleanup",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/webservice/rest/server.php",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "wstoken",
+              "value": "{{runToken}}",
+              "type": "text"
+            },
+            {
+              "key": "moodlewsrestformat",
+              "value": "json",
+              "type": "text"
+            },
+            {
+              "key": "wsfunction",
+              "value": "core_course_get_courses_by_field",
+              "type": "text"
+            },
+            {
+              "key": "field",
+              "value": "id",
+              "type": "text"
+            },
+            {
+              "key": "value",
+              "value": "{{courseId}}",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('Moodle success', () => pm.expect(body && (body.exception || body.errorcode || body.error)).to.not.be.ok);",
+              "pm.test('Course gone', () => pm.expect(body.courses).to.eql([]));",
+              "pm.collectionVariables.unset('runToken'); pm.collectionVariables.unset('courseId');"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

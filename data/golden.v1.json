@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "question": "What is static testing?",
+      "fact": "Static testing examines work products without executing software.",
+      "lesson": "foundations"
+    },
+    {
+      "question": "What is dynamic testing?",
+      "fact": "Dynamic testing evaluates behavior by executing the software.",
+      "lesson": "foundations"
+    },
+    {
+      "question": "What is regression testing?",
+      "fact": "Regression testing checks whether a change broke previously working behavior.",
+      "lesson": "foundations"
+    },
+    {
+      "question": "What is confirmation testing?",
+      "fact": "Confirmation testing reruns the steps that previously exposed a specific defect.",
+      "lesson": "foundations"
+    },
+    {
+      "question": "What is equivalence partitioning?",
+      "fact": "Equivalence partitioning groups inputs expected to receive the same treatment.",
+      "lesson": "design"
+    },
+    {
+      "question": "What is boundary value analysis?",
+      "fact": "Boundary value analysis selects values at and near the edges of ordered partitions.",
+      "lesson": "design"
+    },
+    {
+      "question": "What is decision table testing?",
+      "fact": "Decision table testing exercises combinations of conditions and corresponding actions.",
+      "lesson": "design"
+    },
+    {
+      "question": "What is state transition testing?",
+      "fact": "State transition testing checks changes of state caused by events.",
+      "lesson": "design"
+    },
+    {
+      "question": "What is a page object?",
+      "fact": "A page object exposes page behavior while encapsulating locators.",
+      "lesson": "automation"
+    },
+    {
+      "question": "What is a web-first assertion?",
+      "fact": "A web-first assertion retries its check until the condition holds or times out.",
+      "lesson": "automation"
+    },
+    {
+      "question": "What is test isolation?",
+      "fact": "Test isolation prevents one test from depending on the state of another test.",
+      "lesson": "automation"
+    },
+    {
+      "question": "What is data-driven testing?",
+      "fact": "Data-driven testing runs the same test logic against distinct input and expectation pairs.",
+      "lesson": "automation"
+    },
+    {
+      "question": "What is schema validation?",
+      "fact": "Schema validation checks response structure and data types against a contract.",
+      "lesson": "api"
+    },
+    {
+      "question": "What is an idempotent operation?",
+      "fact": "An idempotent operation has the same intended effect when repeated.",
+      "lesson": "api"
+    },
+    {
+      "question": "What is a negative API test?",
+      "fact": "A negative API test verifies the response to invalid input or disallowed access.",
+      "lesson": "api"
+    },
+    {
+      "question": "What is API cleanup?",
+      "fact": "API cleanup removes data created for a test and verifies its absence.",
+      "lesson": "api"
+    },
+    {
+      "question": "What is risk-based testing?",
+      "fact": "Risk-based testing prioritizes coverage using likelihood and impact.",
+      "lesson": "quality"
+    },
+    {
+      "question": "What is a smoke test?",
+      "fact": "A smoke test quickly checks that a critical function is usable.",
+      "lesson": "quality"
+    },
+    {
+      "question": "What is defect severity?",
+      "fact": "Defect severity describes the impact of a defect on the product.",
+      "lesson": "quality"
+    },
+    {
+      "question": "What is defect priority?",
+      "fact": "Defect priority describes how urgently a defect should be addressed.",
+      "lesson": "quality"
+    }
+  ]
+}
